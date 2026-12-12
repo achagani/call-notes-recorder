@@ -1,122 +1,134 @@
-# Call Notes Recorder
+<img src="docs/assets/call-notes-hero.png" alt="Call Notes: local, bot-free meeting capture and transcription on Omarchy/Linux">
 
-Private, local meeting notes for Zoom, Google Meet, Microsoft Teams, Discord and other call applications on Omarchy/Linux. No meeting bot joins the call. Audio capture and transcription run on the workstation.
+<p align="center"><strong>No meeting bot · Local transcription · Speaker labels · Structured notes</strong></p>
 
-The Omarchy bar widget is named **Call Notes**. The legacy plugin ID remains `achagani.zoom-notes` for compatibility.
+Call Notes turns Zoom, Google Meet, Teams and other audio/video calls into local transcripts and meeting notes. It runs on your workstation, uses the Linux audio graph instead of joining the call, and keeps transcription on the CPU.
 
-## What it does
+## Why Call Notes
 
-- Detects a call when one application holds a microphone stream and a playback stream.
-- Uses the existing Zoom page adapter for Zoom start/stop state, meeting title, participants and active-speaker hints.
-- Recognizes Meet and Teams browser windows. Unknown native call apps are recorded as `other`.
-- Records two channels: system audio for other participants and the microphone for the operator.
-- Transcribes locally with `whisper.cpp` and `ggml-small.en` on the CPU.
-- Separates remote speakers with sherpa-onnx diarization and supports naming them from the widget.
-- Publishes finished transcripts through the existing `SharedData/Meetings` staging contract.
-- Does not publish sessions with fewer than 40 spoken words.
+- **Private by architecture.** No meeting bot and no cloud speech service.
+- **Works beyond one app.** Zoom has a page adapter; Meet, Teams and other apps use audio-stream and window-context detection.
+- **Useful output, not just audio.** Separate microphone and remote channels, speaker labels, live transcripts and a publish-ready final transcript.
+- **Built for a real desktop.** An Omarchy bar control, crash recovery, battery rules and a regression suite.
 
-## Architecture
+## See it in operation
+
+<img src="docs/assets/call-notes-panel.png" alt="Synthetic Call Notes demo showing a Google Meet recording, live transcript and next actions">
+
+*This is a synthetic documentation demo. It contains no real meeting content.*
+
+## Supported call apps
+
+| App | Detection | Meeting metadata |
+|---|---|---|
+| Zoom | Zoom page adapter, with audio-graph fallback | Title, participants and active-speaker hints |
+| Google Meet | Microphone + playback streams and Meet window title | App and window title |
+| Microsoft Teams | Native app or browser window context | App and window title |
+| Discord | Native audio streams | App |
+| Other native call apps | Microphone + playback streams | Recorded as `other` |
+
+Browsers do not trigger recording for ordinary media playback. A browser must also show a recognized call window title.
+
+## How it works
 
 ```text
-calldetect.py       zoom-watch.sh       asr_stream.py       relabel.py       publish_session.sh
-Zoom page       --> capture ffmpeg  --> whisper.cpp     --> diarize.py   --> SharedData/Meetings
-audio graph         two channels        live + final        speaker names    transcript.txt
-window titles       30 s segments                           naming UI       PENDING-NOTES
+DETECT               CAPTURE                TRANSCRIBE            LABEL                PUBLISH
+calldetect.py  -->   zoom-watch.sh    -->   asr_stream.py   -->   relabel.py     -->   publish_session.sh
+Zoom page            ffmpeg                whisper.cpp          diarize.py         SharedData/Meetings
+Audio graph          two channels          live + final         speaker names      transcript + marker
+Window titles        30-second segments                                          
 ```
 
-The detector writes `/tmp/.call.json`. The watcher owns capture and power policy. `zoommon.py` is a compatibility shim for the existing widget. The Zoom-only detector is not part of the published source tree.
+1. One application must hold a microphone stream and a playback stream.
+2. System audio and microphone audio are captured separately.
+3. Whisper transcribes both channels locally.
+4. sherpa-onnx separates remote speakers; the widget supports speaker naming.
+5. Sessions with fewer than 40 spoken words stay local and are not published.
 
 ## Requirements
 
 - Omarchy/Hyprland with `hyprctl`
 - PipeWire with PulseAudio compatibility (`pactl`)
 - `ffmpeg`, `parecord`, `paplay`, `jq`, Python 3 and a systemd user session
-- `build/bin/whisper-cli` and `ggml-small.en.bin` for transcription
-- sherpa-onnx models and `.venv-diar` for speaker diarization
+- `build/bin/whisper-cli` and `ggml-small.en.bin`
+- sherpa-onnx models and `.venv-diar` for diarization
 
-Binary models, virtual environments, build trees and audio are deliberately not tracked.
+Models, build trees, virtual environments and audio are not bundled. This repository tracks the source and verification suite for a configured workstation.
 
-## Current host layout
-
-```text
-~/openclaw-asr/                         recorder and tests
-~/.config/systemd/user/openclaw-asr.service
-~/.config/omarchy/plugins/achagani.zoom-notes/
-```
-
-This repository also carries copies of the plugin under `omarchy-plugin/` and the user unit under `systemd/`.
-
-## Operation
+## Operate
 
 ```sh
 bash zoom-watch.sh start       # arm and start the user service
-bash zoom-watch.sh status      # service, capture, detector and power mode
+bash zoom-watch.sh status      # capture, detector and power mode
 bash zoom-watch.sh stop        # sticky manual stop
 bash zoom-watch.sh force       # manual recording override
 bash zoom-watch.sh unforce
 bash zoom-watch.sh transcribe <session-dir>
 ```
 
-The service is enabled at `default.target` and restarts after a crash. The widget retains its existing start/stop behavior through `watch.disabled` and `watch.pid`.
+The user service starts at `default.target` and recovers after a crash. The Omarchy widget appears as **Call Notes**; its legacy ID remains `achagani.zoom-notes` for compatibility.
 
-## Configuration
+## Privacy
 
-`config.json` controls:
+- Audio and transcription stay on the workstation.
+- The GPU is not used for transcription.
+- Meeting audio, transcripts, runtime state and logs are excluded from Git.
+- The included screenshots are synthetic and contain no real meeting content.
+- `publish_session.sh` uses the operator's configured SSH staging path. Tests use a no-network publisher stub.
 
-- operator name, 1-second polling and 30-second segments;
-- graph and Zoom start debounce;
-- 30-second stop delay after an app releases microphone and playback;
-- eight CPU transcription threads;
-- short-capture backoff and the 40-word publish gate;
-- ignored binaries, browser names and app title patterns;
-- battery and disk thresholds.
+## Battery and performance
 
-### Power policy
-
-| State | Behavior |
+| Power state | Behavior |
 |---|---|
 | AC or battery at 20% or more | Capture and live transcription |
 | Battery 10–19% | Capture only; transcription waits for AC |
 | Battery below 10% | No automatic capture; manual force remains available |
 
-The recorder does not use the GPU. Measured on the current host: detector average 75 ms, Whisper peak RSS about 770 MiB, and approximately six times less transcription CPU with 30-second segments than with the previous 5-second segments.
+Measured on the development workstation:
 
-## Privacy and exclusions
+| Measure | Result |
+|---|---:|
+| Detector average | 75 ms |
+| Whisper peak RSS | About 770 MiB |
+| Transcription CPU with 30 s vs 5 s segments | About 6× lower |
+| Speaker labelling, 600 s audio | 15.4 s wall time |
 
-The repository contains source, configuration and tests only. It excludes:
+See `config.json` for polling, debounce, stop delay, thread count, battery thresholds and the publish gate.
 
-- meeting audio, transcripts, session folders and runtime state;
-- logs and host-specific measurement output;
-- Whisper and diarization models;
-- build trees, virtual environments, bytecode and rollback copies.
-
-Transcript publication is performed by `publish_session.sh` through the operator's existing SSH alias and staging directory. Tests use a no-network publisher stub.
-
-## Verification
+## Verify
 
 ```sh
 python3 -m unittest tests/test_calldetect.py tests/test_asr_stream.py tests/test_meeting_meta.py
 bash tests/run_tests.sh
 ```
 
-The focused suite has 21 tests. The full suite has 16 checks covering a real fake audio call, generic start/stop, publication gating, backoff, service recovery, old-file preservation and fixture battery modes.
+- **21 focused unit tests** cover stream parsing, app classification, browser precedence, title selection, stale state and metadata preservation.
+- **16 integration checks** cover a real fake audio call, generic start/stop, publication gating, backoff, crash recovery, old-file preservation and battery fixtures.
 
-**Do not run the full suite during a real call.** It creates its own audio call and restarts the service. It leaves the service active and armed at the end.
+**Do not run the full suite during a real call.** It creates its own audio call and restarts the service.
 
-Known acceptance gaps: real Zoom acceptance, logout/reboot persistence, actual battery discharge, speech accuracy, and multi-speaker naming with 30-second segments. A real Google Meet call was detected and transcribed after the browser-precedence fix.
+## Current limits
 
-## Repository layout
+- English transcription with `ggml-small.en`.
+- Real Zoom acceptance, logout/reboot persistence and actual battery discharge still need operator verification.
+- Speech accuracy and multi-speaker naming with 30-second segments need real-call review.
+- Google Meet participant names require a future page adapter; the current adapter is Zoom-only.
+
+## Source layout
 
 ```text
-calldetect.py          generic audio-graph and window detector
-zoom-watch.sh          capture, power policy and transcription orchestration
-asr_stream.py          streaming Whisper transcription
+calldetect.py          generic call detection
+zoom-watch.sh          capture and power orchestration
+asr_stream.py          local live/final transcription
 relabel.py             speaker relabeling
 diarize.py             sherpa-onnx diarization
 zoomui.py              Zoom page poller
-zoomcalls.py           DevTools connection helper
-zoom_eval.js           Zoom page state reader
 omarchy-plugin/        Call Notes bar widget
 systemd/               user service unit
 tests/                 unit and integration verification
+docs/assets/           synthetic documentation images
 ```
+
+## License
+
+MIT. See `LICENSE`.
