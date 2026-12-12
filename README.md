@@ -1,6 +1,6 @@
 <img src="docs/assets/call-notes-hero.png" alt="Call Notes: local, bot-free meeting capture and transcription on Omarchy/Linux">
 
-<p align="center"><strong>No meeting bot · Local transcription · Speaker labels · Structured notes</strong></p>
+<p align="center"><strong>No meeting bot · Local transcription · Voice separation · Speaker naming</strong></p>
 
 Call Notes turns Zoom, Google Meet, Teams and other audio/video calls into local transcripts and meeting notes. It runs on your workstation, uses the Linux audio graph instead of joining the call, and keeps transcription on the CPU.
 
@@ -8,7 +8,7 @@ Call Notes turns Zoom, Google Meet, Teams and other audio/video calls into local
 
 - **Private by architecture.** No meeting bot and no cloud speech service.
 - **Works beyond one app.** Zoom has a page adapter; Meet, Teams and other apps use audio-stream and window-context detection.
-- **Useful output, not just audio.** Separate microphone and remote channels, speaker labels, live transcripts and a publish-ready final transcript.
+- **Knows who is speaking.** A dedicated microphone channel identifies your speech; remote voices are separated, clustered and available for naming.
 - **Built for a real desktop.** An Omarchy bar control, crash recovery, battery rules and a regression suite.
 
 ## See it in operation
@@ -16,6 +16,28 @@ Call Notes turns Zoom, Google Meet, Teams and other audio/video calls into local
 <img src="docs/assets/call-notes-panel.png" alt="Synthetic Call Notes demo showing a Google Meet recording, live transcript and next actions">
 
 *This is a synthetic documentation demo. It contains no real meeting content.*
+
+## Voice separation and speaker naming
+
+Call Notes treats **who is speaking** as a separate layer from speech-to-text:
+
+| Layer | What it does |
+|---|---|
+| **Your voice** | Your microphone is captured on its own channel, so your speech is directly attributed to you rather than inferred from a voiceprint. |
+| **Remote voices** | The system-audio channel is processed with pyannote segmentation, CampPlus speaker embeddings and clustering to separate different remote speakers. |
+| **Zoom speaker names** | Active-speaker observations from the Zoom page help map voice clusters to participant names. |
+| **Other apps** | Remote voices appear as `Speaker 1`, `Speaker 2`, and so on. You can name them from the Call Notes widget. |
+| **Review** | Correct speaker labels before publishing, or send the transcript without names. |
+
+Example of the resulting structure:
+
+```text
+[00:00] You        Let’s keep this demo content generic.
+[00:04] Speaker 2  Local transcription is working.
+[00:09] You        The notes will stay on this machine.
+```
+
+This is **speaker diarization and attribution**, not biometric voice identification. There is no enrolled voiceprint database and no cloud voice-matching service.
 
 ## Supported call apps
 
