@@ -1,0 +1,13 @@
+[Unit]
+Description=Call notes recorder watcher
+After=graphical-session.target pipewire.service pipewire-pulse.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/bash %h/openclaw-asr/zoom-watch.sh run
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=600
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "achagani.zoom-notes",
+  "name": "Call Notes Recorder",
+  "version": "1.0.0",
+  "author": "achagani",
+  "license": "MIT",
+  "description": "Bar control for call capture: lit icon while recording, start/stop and transcript access",
+  "kinds": ["bar-widget"],
+  "entryPoints": {"barWidget": "Widget.qml"},
+  "keepLoaded": true,
+  "barWidget": {
+    "displayName": "Call Notes",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "center",
+    "defaults": {},
+    "schema": []
+  }
+}

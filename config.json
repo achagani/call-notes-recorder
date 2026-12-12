@@ -1,0 +1,24 @@
+{
+  "me": "Aslam",
+  "poll_seconds": 1,
+  "segment_seconds": 30,
+  "graph_start_polls": 4,
+  "zoompage_start_polls": 3,
+  "graph_stop_seconds": 30,
+  "short_session_seconds": 15,
+  "fail_limit": 3,
+  "fail_block_seconds": 600,
+  "min_publish_words": 40,
+  "threads": 8,
+  "battery_min_percent": 10,
+  "battery_transcribe_percent": 20,
+  "min_free_mb": 2048,
+  "ignore_binaries": ["voxtype", "voxtype-audio-bridge", "pipewire", "pulseaudio", "wireplumber", "obs", "audacity", "mpv", "easyeffects", "qs"],
+  "browsers": ["chrome", "chromium", "google-chrome", "brave-browser", "brave", "firefox", "zen-browser", "librewolf"],
+  "apps": [
+    {"name": "zoom", "binaries": ["zoom"], "classes": ["zoom"], "title_any": ["zoom"]},
+    {"name": "meet", "binaries": [], "classes": [], "title_any": ["meet.google.com", "google meet", "meet – ", "meet - "]},
+    {"name": "teams", "binaries": ["teams"], "classes": ["teams"], "title_any": ["microsoft teams"]},
+    {"name": "discord", "binaries": ["discord"], "classes": ["discord"], "title_any": []}
+  ]
+}

@@ -1,0 +1,36 @@
+# Audio, meeting content and runtime state
+*.wav
+*.ogg
+*.mp3
+*.flac
+current
+force-record
+watch.pid
+watch.alive
+watch.disabled
+pending_transcribe.txt
+status.txt
+
+# Logs and host-specific measurements
+*.log
+tests/last-run.txt
+tests/baseline.txt
+tests/tmp/
+
+# Models, build trees and downloaded archives
+ggml-*.bin
+build/
+whisper.cpp-master/
+models/
+w.tar.gz
+
+# Python and test artifacts
+__pycache__/
+*.pyc
+.venv*/
+
+# Rollback and pre-change source copies
+attic/
+
+# Historical UI captures
+shots/
