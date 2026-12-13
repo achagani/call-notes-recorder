@@ -88,7 +88,7 @@ bash zoom-watch.sh unforce
 bash zoom-watch.sh transcribe <session-dir>
 ```
 
-The user service starts at `default.target` and recovers after a crash. The Omarchy widget appears as **Call Notes**; its legacy ID remains `achagani.zoom-notes` for compatibility.
+The user service starts at `default.target` and recovers after a crash. The Omarchy widget appears as **Call Notes**; its legacy ID remains `achagani.zoom-notes` for compatibility. The Meetings action opens the local vault Meetings folder directly and does not require the remote SharedData mount.
 
 ## Chrome connection management
 
@@ -137,7 +137,7 @@ python3 -m unittest tests/test_calldetect.py tests/test_asr_stream.py tests/test
 bash tests/run_tests.sh
 ```
 
-- **26 focused unit tests** cover stream parsing, app classification, browser precedence, title selection, stale state and metadata preservation.
+- **27 focused unit tests** cover stream parsing, app classification, browser precedence, title selection, stale state and metadata preservation.
 - **16 integration checks** cover a real fake audio call, generic start/stop, publication gating, backoff, crash recovery, old-file preservation and battery fixtures.
 
 **Do not run the full suite during a real call.** It creates its own audio call and restarts the service.

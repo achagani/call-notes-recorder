@@ -389,7 +389,7 @@ while True:
         "last_transcript_ts": tmt,
         "base": BASE,
         "sessions": os.path.join(BASE, "sessions"),
-        "meetings": "/run/media/achagani/SharedData/Meetings",
+        "meetings": VAULT,
         "meetings_list": meetings_list(),
         "meeting_view": meeting_view(),
     }
