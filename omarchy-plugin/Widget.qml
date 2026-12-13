@@ -12,7 +12,7 @@ Panel {
   implicitWidth: barBtn.implicitWidth
   implicitHeight: barBtn.implicitHeight
 
-  readonly property string build: "live-17"
+  readonly property string build: "1.0.2"
   property var state: ({})
   property bool blink: false
 
@@ -132,7 +132,7 @@ Panel {
         refreshSoon.restart()
       } },
     { label: "Meetings", icon: "▤", danger: false, enabled: true,
-      run: function() { root.openPath(state.meetings || "") } }
+      run: function() { root.backToThreads() } }
   ]
 
   WidgetButton {
