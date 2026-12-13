@@ -137,7 +137,7 @@ python3 -m unittest tests/test_calldetect.py tests/test_asr_stream.py tests/test
 bash tests/run_tests.sh
 ```
 
-- **29 focused unit tests** cover stream parsing, app classification, browser precedence, title selection, stale state and metadata preservation.
+- **34 focused unit tests** cover stream parsing, app classification, browser precedence, title selection, stale state and metadata preservation.
 - **16 integration checks** cover a real fake audio call, generic start/stop, publication gating, backoff, crash recovery, old-file preservation and battery fixtures.
 
 **Do not run the full suite during a real call.** It creates its own audio call and restarts the service.

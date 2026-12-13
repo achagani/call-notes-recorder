@@ -12,7 +12,7 @@ Panel {
   implicitWidth: barBtn.implicitWidth
   implicitHeight: barBtn.implicitHeight
 
-  readonly property string build: "1.0.2"
+  readonly property string build: "1.0.3"
   property var state: ({})
   property bool blink: false
 
@@ -33,6 +33,9 @@ Panel {
   readonly property var view: state.meeting_view || ({})
   readonly property bool viewing: !!(view && view.id)
   property int threadTab: 0
+  property string pendingMeeting: ""
+  property string meetingError: ""
+  property bool clearingMeeting: false
   readonly property int effectiveTab: (root.effectiveTab === 0 && root.view.has_notes === false) ? 2 : root.threadTab
   readonly property var actionItems: state.actions || []
 
@@ -46,14 +49,25 @@ Panel {
     refreshSoon.restart()
   }
   function selectMeeting(id) {
+    root.clearingMeeting = false
+    root.pendingMeeting = id
+    root.meetingError = ""
     root.threadTab = 0
+    loadingTimeout.restart()
     Quickshell.execDetached(["/bin/sh", "-c",
-      "printf '%s' '" + id + "' > \"$HOME/.cache/omarchy-zoom-notes/selected\""])
+      'printf "%s" "' + id + '" > "$HOME/.cache/omarchy-zoom-notes/selected"'])
     refreshSoon.restart()
   }
   function backToThreads() {
+    root.pendingMeeting = ""
+    root.meetingError = ""
+    root.clearingMeeting = true
+    loadingTimeout.stop()
+    var next = Object.assign({}, root.state)
+    next.meeting_view = ({})
+    root.state = next
     Quickshell.execDetached(["/bin/sh", "-c",
-      "rm -f \"$HOME/.cache/omarchy-zoom-notes/selected\""])
+      'rm -f "$HOME/.cache/omarchy-zoom-notes/selected"'])
     refreshSoon.restart()
   }
   function openPath(p) {
@@ -95,7 +109,19 @@ Panel {
     printErrors: false
     onFileChanged: reload()
     onLoaded: {
-      try { root.state = JSON.parse(text()) } catch (e) { root.state = ({}) }
+      try {
+        var next = JSON.parse(text())
+        if (root.clearingMeeting) {
+          if (next.meeting_view && next.meeting_view.id) next.meeting_view = ({})
+          else root.clearingMeeting = false
+        }
+        root.state = next
+        if (root.pendingMeeting && next.meeting_view && next.meeting_view.id === root.pendingMeeting) {
+          root.pendingMeeting = ""
+          root.meetingError = ""
+          loadingTimeout.stop()
+        }
+      } catch (e) { root.state = ({}) }
     }
     onLoadFailed: root.state = ({})
   }
@@ -108,6 +134,16 @@ Panel {
     }
   }
   Timer { id: refreshSoon; interval: 800; onTriggered: stateFile.reload() }
+  Timer {
+    id: loadingTimeout
+    interval: 5000
+    onTriggered: {
+      if (root.pendingMeeting !== "") {
+        root.pendingMeeting = ""
+        root.meetingError = "This meeting took too long to open. Click it again to retry."
+      }
+    }
+  }
   Timer { interval: 850; running: root.recording && !root.transcribing; repeat: true; onTriggered: root.blink = !root.blink }
 
   property var actions: [
@@ -314,6 +350,7 @@ Panel {
             elide: Text.ElideRight
             text: root.recording
                   ? (root.liveWords > 0 ? "LIVE · " + root.liveWords + " words" : "LIVE · waiting for speech")
+                  : root.pendingMeeting !== "" ? "Opening meeting…"
                   : (root.viewing ? (root.view.title || "Meeting")
                                   : "PAST MEETINGS · " + root.pastMeetings.length)
             color: root.recording ? Color.urgent : Color.accent
@@ -476,7 +513,31 @@ Panel {
         }
 
         Column {
-          visible: !root.recording && root.viewing
+          visible: !root.recording && (root.pendingMeeting !== "" || root.meetingError !== "")
+          width: rightCol.width
+          spacing: Style.space(8)
+
+          Text {
+            width: rightCol.width
+            text: root.meetingError !== "" ? root.meetingError : "Loading meeting…"
+            color: root.meetingError !== "" ? Color.urgent : Color.muted
+            wrapMode: Text.WordWrap
+            font.pixelSize: Style.font.body - 2
+            font.family: Style.font.family
+          }
+          Text {
+            visible: root.meetingError === ""
+            text: "Reading notes and transcript. The panel will update automatically."
+            color: Color.muted
+            wrapMode: Text.WordWrap
+            width: rightCol.width
+            font.pixelSize: Style.font.body - 4
+            font.family: Style.font.family
+          }
+        }
+
+        Column {
+          visible: !root.recording && root.viewing && root.pendingMeeting === ""
           width: rightCol.width
           spacing: Style.space(6)
 
