@@ -13,7 +13,7 @@ if [ -f current ]; then echo 'ABORT: a capture is active; rerun after the call';
 OLD_FILES=$(find /run/media/achagani/SharedData/Meetings -name transcript.txt -type f 2>/dev/null | sort | tail -3 | while read -r f; do stat -c '%n %Y %s' "$f"; sha256sum "$f"; done)
 
 [ -n "$(python3 cfg.py me)" ] && [ "$(python3 cfg.py threads)" = 8 ]; check '1 config' $?
-python3 -m unittest tests/test_calldetect.py tests/test_asr_stream.py tests/test_meeting_meta.py >/dev/null 2>&1; check '2 detector unit tests' $?
+python3 -m unittest tests/test_calldetect.py tests/test_asr_stream.py tests/test_meeting_meta.py tests/test_zoomui.py >/dev/null 2>&1; check '2 detector unit tests' $?
 IDLE=$(python3 calldetect.py --json 2>/dev/null)
 [ -z "$(python3 calldetect.py 2>/dev/null)" ] && [ "$(jq -r .call <<<"$IDLE")" = false ]; check '3 detector idle' $?
 

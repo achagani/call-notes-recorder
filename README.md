@@ -90,6 +90,19 @@ bash zoom-watch.sh transcribe <session-dir>
 
 The user service starts at `default.target` and recovers after a crash. The Omarchy widget appears as **Call Notes**; its legacy ID remains `achagani.zoom-notes` for compatibility.
 
+## Chrome connection management
+
+Zoom page polling uses prompt-free Hyprland window discovery before opening DevTools:
+
+- No Zoom window means **zero CDP WebSocket connections**.
+- A live Zoom page uses one persistent socket, reused across polls.
+- The browser identity is the GUID in `webSocketDebuggerUrl`, not the random port.
+- A confirmed disconnect gets capped exponential backoff from 1 to 60 seconds.
+- A ten-second page-disappearance grace period tolerates Zoom redirects.
+- Connect, disconnect, retry and browser-identity changes are recorded in the gitignored `connections.log`.
+
+Closing a Zoom tab closes only that page's logical session. It does not create a reconnect loop.
+
 ## Privacy
 
 - Audio and transcription stay on the workstation.
@@ -124,7 +137,7 @@ python3 -m unittest tests/test_calldetect.py tests/test_asr_stream.py tests/test
 bash tests/run_tests.sh
 ```
 
-- **21 focused unit tests** cover stream parsing, app classification, browser precedence, title selection, stale state and metadata preservation.
+- **26 focused unit tests** cover stream parsing, app classification, browser precedence, title selection, stale state and metadata preservation.
 - **16 integration checks** cover a real fake audio call, generic start/stop, publication gating, backoff, crash recovery, old-file preservation and battery fixtures.
 
 **Do not run the full suite during a real call.** It creates its own audio call and restarts the service.

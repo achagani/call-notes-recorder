@@ -1,28 +1,32 @@
 #!/usr/bin/env python3
-"""One persistent DevTools connection; writes /tmp/.zoomui.json every 2 s.
+"""Zoom page poller with prompt-free preflight and a persistent on-demand CDP socket.
 
-Chrome asks "Allow remote debugging?" per connection, so the socket is kept
-open and reused. Reconnects only when the socket actually breaks.
+Hyprland window discovery finds Zoom without opening DevTools.
+A WebSocket exists only while a Zoom window exists. Reconnects use capped backoff.
 """
-import json, os, re, sys, time
+import json, os, re, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from zoomcalls import EVAL as DEFAULT_EVAL, PORT_FILE, WS  # noqa: E402
 
-EVAL_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "zoom_eval.js")
+BASE = os.path.dirname(os.path.abspath(__file__))
+EVAL_FILE = os.path.join(BASE, "zoom_eval.js")
+CACHE = "/tmp/.zoomui.json"
+PIDF = "/tmp/.zoomui.pid"
+CONNECTION_LOG = os.path.join(BASE, "connections.log")
+PAGE_GRACE_SECONDS = 10
+MAX_RETRY_SECONDS = 60
 
 
 def current_eval():
     try:
-        text = open(EVAL_FILE).read().strip()
+        with open(EVAL_FILE) as fh:
+            text = fh.read().strip()
         if text:
             return text
     except Exception:
         pass
     return DEFAULT_EVAL
-
-CACHE = "/tmp/.zoomui.json"
-PIDF = "/tmp/.zoomui.pid"
 
 
 def alive(pid):
@@ -33,39 +37,55 @@ def alive(pid):
         return False
 
 
-if len(sys.argv) > 1 and sys.argv[1] == "stop":
+def log_event(event, **fields):
+    row = {"ts": time.time(), "event": event, **fields}
     try:
-        os.kill(int(open(PIDF).read().strip()), 15)
+        with open(CONNECTION_LOG, "a") as fh:
+            fh.write(json.dumps(row) + "\n")
     except Exception:
         pass
-    raise SystemExit(0)
-
-try:
-    if alive(int(open(PIDF).read().strip())):
-        raise SystemExit(0)
-except Exception:
-    pass
-open(PIDF, "w").write(str(os.getpid()))
 
 
 def write(state):
     state["ts"] = time.time()
     tmp = CACHE + ".tmp"
     try:
-        open(tmp, "w").write(json.dumps(state))
+        with open(tmp, "w") as fh:
+            fh.write(json.dumps(state))
         os.replace(tmp, CACHE)
     except Exception:
         pass
 
 
+def zoom_window_present():
+    """Prompt-free preflight using the compositor, not the CDP socket."""
+    out = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True,
+                         text=True, timeout=2).stdout or "[]"
+    for window in json.loads(out):
+        classes = (str(window.get("class") or "") + " " +
+                   str(window.get("initialClass") or "")).lower()
+        if "zoom" in classes:
+            return True
+    return False
+
+
 class Client:
     def __init__(self):
         self.ws = None
-        self.sid = None
-        self.target = None
-        self.sids = {}
         self.sids = {}
         self.n = 0
+        self.retry_after = 0.0
+        self.retry_delay = 1.0
+        self.browser_id = ""
+        self.connects = 0
+        self.disconnects = 0
+        self.last_live = 0.0
+        self.last_error = ""
+
+    def stats(self):
+        return {"connected": self.ws is not None, "browser_id": self.browser_id,
+                "connects": self.connects, "disconnects": self.disconnects,
+                "retry_after": self.retry_after, "last_error": self.last_error}
 
     def next_id(self):
         self.n += 1
@@ -75,28 +95,42 @@ class Client:
         with open(PORT_FILE) as fh:
             port = int(fh.readline().strip())
             path = fh.readline().strip()
+        changed = bool(self.browser_id and self.browser_id != path)
         self.ws = WS("127.0.0.1", port, path)
-        self.sid = None
-        self.target = None
         self.sids = {}
+        self.connects += 1
+        self.retry_after = 0.0
+        self.retry_delay = 1.0
+        self.last_error = ""
+        if changed:
+            log_event("browser-identity-changed", previous=self.browser_id, current=path)
+        self.browser_id = path
+        log_event("connect", browser_id=path, connects=self.connects)
 
-    def close(self):
+    def close(self, reason="closed"):
         if self.ws:
             try:
                 self.ws.close()
             except Exception:
                 pass
+            self.disconnects += 1
+            log_event("disconnect", reason=reason, browser_id=self.browser_id,
+                      disconnects=self.disconnects)
         self.ws = None
-        self.sid = None
-        self.target = None
         self.sids = {}
 
+    def fail(self, exc):
+        self.last_error = str(exc)[:160]
+        self.close("error")
+        now = time.time()
+        self.retry_after = now + self.retry_delay
+        log_event("retry-scheduled", delay=self.retry_delay, error=self.last_error)
+        self.retry_delay = min(MAX_RETRY_SECONDS, self.retry_delay * 2)
+
     def tabs(self):
-        if self.ws is None:
-            self.connect()
         targets = self.ws.call(self.next_id(), "Target.getTargets")["result"]["targetInfos"]
-        pages = [t for t in targets
-                 if t.get("type") == "page" and "app.zoom.us" in (t.get("url") or "")
+        pages = [t for t in targets if t.get("type") == "page"
+                 and "app.zoom.us" in (t.get("url") or "")
                  and "service-worker" not in (t.get("url") or "")]
         live = [t for t in pages if re.search(r"/wc/\d+/(start|join)", t.get("url") or "")]
         return (live + [t for t in pages if t not in live])[:12]
@@ -111,9 +145,22 @@ class Client:
         return sid
 
     def evaluate(self):
+        now = time.time()
+        if not zoom_window_present():
+            if self.ws and now - self.last_live >= PAGE_GRACE_SECONDS:
+                self.close("no-zoom-window")
+            return {"in_call": False, "names": [], "url": "", "tabs": 0,
+                    "cdp": self.stats()}
+        self.last_live = now
+        if self.ws is None:
+            if now < self.retry_after:
+                return {"in_call": None, "error": "CDP reconnect in %ds" % max(1, int(self.retry_after - now)),
+                        "names": [], "tabs": 0, "cdp": self.stats()}
+            self.connect()
         pages = self.tabs()
         if not pages:
-            return {"in_call": False, "names": [], "url": "", "tabs": 0}
+            return {"in_call": False, "names": [], "url": "", "tabs": 0,
+                    "cdp": self.stats()}
         best = {"in_call": False, "names": [], "url": pages[0].get("url", ""), "tabs": len(pages)}
         for target in pages:
             try:
@@ -123,7 +170,7 @@ class Client:
                                     "awaitPromise": True}, sid)
             except Exception:
                 self.sids.pop(target["targetId"], None)
-                continue
+                raise
             val = res.get("result", {}).get("result", {}).get("value")
             if isinstance(val, str):
                 try:
@@ -132,35 +179,49 @@ class Client:
                     continue
             if not isinstance(val, dict):
                 continue
-            state = {"ui": val,
-                     "in_call": bool(val.get("inCall")),
+            state = {"ui": val, "in_call": bool(val.get("inCall")),
                      "ended": bool(val.get("ended")),
                      "leave_visible": bool(val.get("leaveVisible")),
-                     "names": val.get("names") or [],
-                     "count": val.get("count") or 0,
-                     "speaking": val.get("speaking") or "",
-                     "host_row": val.get("hostRow"),
+                     "names": val.get("names") or [], "count": val.get("count") or 0,
+                     "speaking": val.get("speaking") or "", "host_row": val.get("hostRow"),
                      "pane_classes": val.get("paneClasses") or [],
                      "label_count": val.get("labelCount") or 0,
-                     "labels": val.get("labels") or [],
-                     "muted": val.get("muted"),
-                     "title": val.get("title", ""),
-                     "snippet": val.get("snippet", ""),
-                     "url": target.get("url", ""),
-                     "tabs": len(pages)}
+                     "labels": val.get("labels") or [], "muted": val.get("muted"),
+                     "title": val.get("title", ""), "snippet": val.get("snippet", ""),
+                     "url": target.get("url", ""), "tabs": len(pages),
+                     "cdp": self.stats()}
             if state["in_call"]:
                 return state
             if state["names"] and not best["names"]:
                 best = state
+        best["cdp"] = self.stats()
         return best
 
 
-client = Client()
-while True:
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "stop":
+        try:
+            os.kill(int(open(PIDF).read().strip()), 15)
+        except Exception:
+            pass
+        raise SystemExit(0)
+
     try:
-        write(client.evaluate())
-    except Exception as exc:
-        client.close()
-        write({"in_call": None, "error": str(exc)[:120]})
+        if alive(int(open(PIDF).read().strip())):
+            raise SystemExit(0)
+    except Exception:
+        pass
+    open(PIDF, "w").write(str(os.getpid()))
+
+    client = Client()
+    while True:
+        try:
+            write(client.evaluate())
+        except Exception as exc:
+            client.fail(exc)
+            write({"in_call": None, "error": str(exc)[:120], "cdp": client.stats()})
+            time.sleep(2)
         time.sleep(2)
-    time.sleep(2)
+
+if __name__ == "__main__":
+    main()
