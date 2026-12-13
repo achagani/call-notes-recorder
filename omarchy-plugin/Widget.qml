@@ -12,7 +12,7 @@ Panel {
   implicitWidth: barBtn.implicitWidth
   implicitHeight: barBtn.implicitHeight
 
-  readonly property string build: "1.0.3"
+  readonly property string build: "1.0.4"
   property var state: ({})
   property bool blink: false
 
@@ -204,9 +204,11 @@ Panel {
       Column {
         id: leftCol
         width: Style.space(176)
+        clip: true
         spacing: Style.space(8)
 
         Row {
+          width: leftCol.width
           spacing: Style.space(8)
           Text {
             text: root.recording ? "●" : "○"
@@ -216,11 +218,15 @@ Panel {
             font.family: Style.font.family
           }
           Text {
+            width: leftCol.width - Style.space(20)
             text: root.statusText()
             color: Color.foreground
             font.pixelSize: Style.font.body
             font.family: Style.font.family
             font.bold: root.transcribing
+            wrapMode: Text.NoWrap
+            maximumLineCount: 1
+            elide: Text.ElideRight
           }
         }
 

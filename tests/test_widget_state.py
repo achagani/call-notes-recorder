@@ -21,7 +21,7 @@ class WidgetStateTests(unittest.TestCase):
         path = os.path.expanduser('~/.config/omarchy/plugins/achagani.zoom-notes/Widget.qml')
         with open(path) as fh:
             source = fh.read()
-        self.assertIn('readonly property string build: "1.0.3"', source)
+        self.assertIn('readonly property string build: "1.0.4"', source)
 
     def test_back_to_meetings_suppresses_stale_selected_view(self):
         with open(os.path.expanduser('~/.config/omarchy/plugins/achagani.zoom-notes/Widget.qml')) as fh:
@@ -54,6 +54,22 @@ class WidgetStateTests(unittest.TestCase):
             source = fh.read()
         self.assertIn('printf "%s"', source)
         self.assertNotIn('> "$HOME/.cache/omarchy-zoom-notes/selected""', source)
+
+    def test_left_column_clips_at_layout_boundary(self):
+        with open(os.path.expanduser('~/.config/omarchy/plugins/achagani.zoom-notes/Widget.qml')) as fh:
+            source = fh.read()
+        start = source.index('id: leftCol')
+        self.assertIn('clip: true', source[start:start + 120])
+
+    def test_status_text_is_bounded_and_elided(self):
+        with open(os.path.expanduser('~/.config/omarchy/plugins/achagani.zoom-notes/Widget.qml')) as fh:
+            source = fh.read()
+        text_at = source.index('text: root.statusText()', source.index('id: leftCol'))
+        start = source.rfind('Text {', 0, text_at)
+        block = source[start:text_at + 450]
+        self.assertIn('width: leftCol.width - Style.space(20)', block)
+        self.assertIn('maximumLineCount: 1', block)
+        self.assertIn('elide: Text.ElideRight', block)
 
 
 if __name__ == '__main__':

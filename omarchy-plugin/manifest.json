@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "achagani.zoom-notes",
   "name": "Call Notes Recorder",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "author": "achagani",
   "license": "MIT",
   "description": "Bar control for call capture: lit icon while recording, start/stop and transcript access",
